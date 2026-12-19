@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Prepare Wells Pharmacy COGS bills and vendor credits from a SQL prescription export.">
+  <title>Wells Pharmacy COGS</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+  <script src="wells-cogs.js" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">W</div>
+      <div>
+        <p class="eyebrow">GATP SOLUTIONS <span></span></p>
+        <h1>Wells Pharmacy COGS</h1>
+      </div>
+    </div>
+    <p class="header-note">Well Pharmacy <span class="header-divider">|</span> QBO bill import</p>
+  </header>
+
+  <div class="app-layout">
+    <nav class="main-nav" aria-label="Application sections">
+      <p class="nav-label">WORKSPACE</p>
+      <span class="nav-tab active" aria-current="page">Wells COGS</span>
+    </nav>
+
+    <main>
+      <section class="section-card upload-section" id="upload-section">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">STEP 1</p>
+            <h2>Add your source file</h2>
+            <p class="muted">Upload the Wells SQL prescription export. Excel workbooks must contain the <strong>wells</strong> tab.</p>
+          </div>
+          <span class="required-badge">Required</span>
+        </div>
+
+        <label class="upload-drop" for="source-file">
+          <span class="upload-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15.5v3A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="upload-copy">
+            <strong id="file-prompt">Choose a file or drag it here</strong>
+            <span>Excel (.xlsx, .xls) or CSV · Source columns are read by position A, B, C, T, U and V</span>
+          </span>
+          <span class="button button-secondary browse-button">Browse files</span>
+          <input id="source-file" type="file" accept=".xlsx,.xls,.xlsm,.csv" aria-describedby="file-name file-help">
+        </label>
+        <div class="file-meta">
+          <span id="file-name" class="file-name">No file selected</span>
+          <span id="file-help" class="muted">Text “NULL” is treated as empty; empty COGS becomes 0.</span>
+        </div>
+
+        <div class="source-columns" aria-label="Source columns used">
+          <span><b>A</b> FillDate</span><span><b>B</b> Rxnumber</span><span><b>C</b> DrugName</span>
+          <span><b>T</b> CoveredEntity</span><span><b>U</b> Total</span><span><b>V</b> COGS</span>
+        </div>
+
+        <div class="actions">
+          <button id="process-button" class="button button-primary" type="button" disabled>Process file</button>
+          <button id="clear-button" class="button button-secondary" type="button">Clear</button>
+          <span id="process-status" class="status-text" role="status" aria-live="polite"></span>
+        </div>
+      </section>
+
+      <section class="section-card results-section hidden" id="results-section">
+        <div class="section-heading results-heading">
+          <div>
+            <p class="eyebrow">STEP 2</p>
+            <h2>Review your results</h2>
+            <p id="result-file-label" class="muted"></p>
+          </div>
+          <button id="download-button" class="button button-primary download-button" type="button" disabled>
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4m-3 5v2.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Download Excel
+          </button>
+        </div>
+
+        <div class="sheet-tabs" role="tablist" aria-label="Output worksheets">
+          <button class="sheet-tab active" type="button" role="tab" aria-selected="true" data-sheet="bills">Bills <span id="bill-tab-count" class="tab-count">0</span></button>
+          <button class="sheet-tab" type="button" role="tab" aria-selected="false" data-sheet="credits">Vendor Credits <span id="credit-tab-count" class="tab-count">0</span></button>
+          <button class="sheet-tab" type="button" role="tab" aria-selected="false" data-sheet="summary">Summary</button>
+        </div>
+
+        <div id="output-detail">
+          <div class="table-toolbar">
+            <div>
+              <h3 id="table-title">Bills</h3>
+              <p id="table-description" class="muted">Rows with COGS greater than or equal to zero</p>
+            </div>
+            <label class="search-control">
+              <span class="sr-only">Search this worksheet</span>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3" stroke="currentColor" stroke-width="1.7"/><path d="m15.5 15.5 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              <input id="table-search" type="search" placeholder="Search rows">
+            </label>
+          </div>
+          <div id="table-container" class="table-container" tabindex="0" aria-label="Results table"></div>
+          <div id="class-filter-popover" class="class-filter-popover hidden" role="group" aria-labelledby="class-filter-title">
+            <h4 id="class-filter-title">Filter by Class</h4>
+            <label class="class-filter-option select-all-option">
+              <input id="class-filter-select-all" type="checkbox">
+              <span>Select All</span>
+            </label>
+            <div class="class-filter-options">
+              <label class="class-filter-option">
+                <input type="checkbox" value="Consolidated:Non 340B">
+                <span>Consolidated:Non 340B</span>
+              </label>
+              <label class="class-filter-option">
+                <input type="checkbox" value="Consolidated:FPCC">
+                <span>Consolidated:FPCC</span>
+              </label>
+              <label class="class-filter-option">
+                <input type="checkbox" value="Consolidated:Sagebrush Health">
+                <span>Consolidated:Sagebrush Health</span>
+              </label>
+            </div>
+            <div class="class-filter-actions">
+              <button id="class-filter-clear" class="button button-secondary" type="button">Clear filter</button>
+              <button id="class-filter-apply" class="button button-primary" type="button">Apply</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="summary-detail" class="summary-detail hidden">
+          <div id="summary-cards" class="summary-cards"></div>
+          <div id="validation-panel" class="validation-panel" aria-live="polite"></div>
+          <div id="summary-tieout"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer>
+    <span>Well Pharmacy · COGS Bills Import</span>
+    <span>Processing happens locally in your browser</span>
+  </footer>
+</body>
+</html>
