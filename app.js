@@ -619,7 +619,7 @@
       processStatus.textContent = validForExport()
         ? "Processing complete. All export checks passed."
         : "Review the validation results; export is unavailable until blocking issues are resolved.";
-      document.querySelector('[data-section="results-section"]').click();
+      resultsSection.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (error) {
       result = null;
       resultsSection.classList.add("hidden");
